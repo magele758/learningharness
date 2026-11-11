@@ -4,10 +4,25 @@ import { searchSources } from "./retrieve.js";
 import { isDue, reviewCard } from "./sm2.js";
 import { askWithSources, createGatewayModel } from "./tutor.js";
 import { appendDraftCards, draftCardsFromSource } from "./draft-cards.js";
+import { addProposition } from "./propositions.js";
+import { buildPlan } from "./plan.js";
+import { addCheck, answerCheck } from "./checks.js";
 
 function flag(name) {
   const index = process.argv.indexOf(name);
   return index === -1 ? "" : process.argv[index + 1] || "";
+}
+
+function csvFlag(name) {
+  const raw = flag(name);
+  if (!raw) return [];
+  return raw.split(",").map((part) => part.trim()).filter(Boolean);
+}
+
+function choiceFlag(name) {
+  const raw = flag(name);
+  if (!raw) return [];
+  return raw.split("|").map((part) => part.trim());
 }
 
 const command = process.argv[2];
@@ -79,7 +94,64 @@ if (command === "add-source") {
   const added = appendDraftCards(library, source.id, JSON.stringify(drafts));
   if (added.length > 0) await saveLibrary(library, home);
   for (const card of added) console.log(card.id);
+} else if (command === "add-proposition") {
+  const library = await loadLibrary(home);
+  const proposition = addProposition(library, {
+    sourceId: flag("--source") || null,
+    label: flag("--label"),
+    statement: flag("--statement"),
+    requires: csvFlag("--requires")
+  });
+  await saveLibrary(library, home);
+  console.log(proposition.id);
+} else if (command === "propositions") {
+  const library = await loadLibrary(home);
+  for (const item of library.propositions || []) {
+    console.log(`${item.id}\t${item.label}\t${(item.requires || []).join(",")}`);
+  }
+} else if (command === "plan") {
+  const library = await loadLibrary(home);
+  const plan = buildPlan(library, { goalId: flag("--goal"), heldIds: csvFlag("--held") });
+  await saveLibrary(library, home);
+  console.log(plan.id);
+  for (const id of plan.steps) {
+    const item = (library.propositions || []).find((proposition) => proposition.id === id);
+    console.log(`${id}\t${item?.label || ""}`);
+  }
+} else if (command === "plans") {
+  const library = await loadLibrary(home);
+  for (const plan of library.plans || []) {
+    console.log(`${plan.id}\t${plan.goalId}\t${plan.steps.length}`);
+  }
+} else if (command === "add-check") {
+  const library = await loadLibrary(home);
+  const answer = flag("--answer");
+  const check = addCheck(library, {
+    propositionId: flag("--proposition"),
+    planId: flag("--plan") || null,
+    prompt: flag("--prompt"),
+    choices: choiceFlag("--choices"),
+    answerIndex: /^-?\d+$/.test(answer) ? Number(answer) : Number.NaN
+  });
+  await saveLibrary(library, home);
+  console.log(check.id);
+} else if (command === "answer-check") {
+  const library = await loadLibrary(home);
+  const choice = flag("--choice");
+  const check = answerCheck(library, process.argv[3], {
+    choiceIndex: /^-?\d+$/.test(choice) ? Number(choice) : Number.NaN,
+    understanding: flag("--understanding"),
+    note: process.argv.includes("--note") ? flag("--note") : ""
+  });
+  await saveLibrary(library, home);
+  console.log(`${check.id}\t${check.response.correct}\t${check.response.understanding}`);
+} else if (command === "checks") {
+  const library = await loadLibrary(home);
+  for (const check of library.checks || []) {
+    const state = check.response ? check.response.understanding : "open";
+    console.log(`${check.id}\t${check.propositionId}\t${state}`);
+  }
 } else {
-  console.log("commands: add-source, add-card, retrieve, due, grade, ask, draft-cards");
+  console.log("commands: add-source, add-card, retrieve, due, grade, ask, draft-cards, add-proposition, propositions, plan, plans, add-check, answer-check, checks");
   process.exitCode = command ? 1 : 0;
 }
