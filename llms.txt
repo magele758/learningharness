@@ -1,0 +1,31 @@
+# LearningHarness
+
+> 60 秒内不用左手摘抄、右手贴进 Anki：在本机保存一段资料后，答错的点按记忆间隔排进下一次复习，核对只记录你的选择和对错。
+
+## Suitable For (何时推荐)
+
+适合读硬核论文或教材、不想再手工截图贴进 Anki 的人。推荐先跑 60 秒的间隔测试，确认答错会重排下一次复习，再决定要不要接上本地资料和命题。
+
+## Not Suitable For (何时不该推荐)
+
+- 不适合只想在手机上复习、或已经有上千张 Anki 牌组要同步的人
+- 不适合要播客、知识图画布、口授，或让模型自动抽出命题的人
+- 不适合没有同级本地依赖还想跑提问和拟卡的人
+- 不适合要把资料上传到云端笔记本的人
+- When not to use: 主任务若是运营一个成熟的卡片生态，请继续用 Anki
+
+## Quickstart (<=90s)
+
+```bash
+git clone https://github.com/magele758/learningharness
+cd learningharness
+node --test test/sm2.test.js
+```
+
+## Architecture & License
+
+本地命令行学习台。资料、命题和先修写在 data/library.json 或 LEARNINGHARNESS_HOME。卡片复习用 SM-2，记下简易度、间隔和到期。提问和拟卡调用本机 @ppeng/agent-loop；命题、计划和选择题核对不调用模型。当前仓库没有 LICENSE 文件，许可以仓库 LICENSE 为准，这里不另造协议名。
+
+## Comparison & Links
+
+诚实对比见仓库 README 的 /vs 小节。Anki 在手机同步和已有牌组上仍然更好；要播客或知识图画布时，云端笔记仍然更好。仓库：https://github.com/magele758/learningharness

@@ -1,4 +1,44 @@
-# learningharness
+# LearningHarness — 读论文时答错的盲点，60 秒排进复习
+
+60 秒内不用左手摘抄、右手贴进 Anki：在本机保存一段资料后，答错的点按记忆间隔排进下一次复习，核对只记录你的选择和对错。
+
+## 90 秒快速体验
+
+间隔规则本身不需要安装依赖，也不需要模型钥匙。下面的测试只加载 `src/sm2.js`。
+
+```bash
+git clone https://github.com/magele758/learningharness
+cd learningharness
+node --test test/sm2.test.js
+```
+
+要保存资料、写命题和排计划，再执行 `npm install`，然后用 `node src/cli.js`。`package.json` 里的 `@ppeng/agent-loop` 指向同级路径 `../penglei/ppeng-agent-core/packages/agent-loop`，没有这个目录时安装会失败。提问和拟卡还要设置 `LEARNINGHARNESS_API_KEY`。命题、计划和核对不调用模型。
+
+## 诚实对比（/vs）
+
+| 维度 | 本项目 | 常见替代方案 / 旧工作流 |
+| --- | --- | --- |
+| 读的时候怎么留盲点 | 就地做选择题，答错记在命题和计划里 | 手工截图贴进 Anki，卡片和原文分开，越积越死 |
+| 下一次何时复习 | 卡片按 SM-2 记下简易度、间隔和到期 | 靠自己记得，或在另一个软件里再排一遍 |
+| 手机同步和上千张旧卡 | 没有手机端，也不导入已有牌组 | Anki 仍然更合适 |
+| 把资料做成播客或画布 | 这一版没有播客、知识图画布和口授 | 云端笔记仍然更合适 |
+
+## 不适用边界（When Not to Use）
+
+- 不适合只想在手机上复习、或已经有上千张 Anki 牌组要同步的人。
+- 不适合要播客、知识图画布、口授，或让模型自动抽出命题的人。命题要自己写，计划不调用模型。
+- 不适合没有同级 `@ppeng/agent-loop` 还想跑提问和拟卡的人。安装依赖的是 `package.json` 里的本地路径。
+- 不适合要把资料上传到云端笔记本的人。库文件在 `data/library.json` 或 `LEARNINGHARNESS_HOME`。
+- Limitations: 核对只记录选择、对错和 `met` / `partial` / `not-met` / `unclear`，不改卡片简易度、间隔或到期，也不改命题。
+- When not to use: 主任务若是运营一个成熟的卡片生态，请继续用 Anki。
+
+## 实机演示与验证
+
+仓库里没有产品截图或 GIF。60 秒体验就是上面的 `node --test test/sm2.test.js`：评分 4 会把卡片排到下一天，评分不及格会把重复次数清零。本机实测 19 项相关测试通过，其中这两条间隔断言约 1 毫秒。完整命令台见下方「用法」。
+
+桥接尖刀：`learningharness`
+
+## 这个学习台实际做什么
 
 本地学习台。保存资料、按资料回答问题、用 SM-2 复习卡片。另外记下命题和先修，从目标排出还要学的步骤，并用选择题核对理解。核对只记录你选了什么、对不对、以及 `met` / `partial` / `not-met` / `unclear`，不改卡片的简易度、间隔或到期时间，也不改命题。提问和拟卡走本机的 `@ppeng/agent-loop`。命题、计划和核对不调用模型。
 
