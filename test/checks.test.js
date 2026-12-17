@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addCheck, answerCheck } from "../src/checks.js";
+import { addCheck, answerCheck, suggestFromCheck } from "../src/checks.js";
 
 function proposition(id, requires = []) {
   return { id, label: id, statement: id.toLowerCase(), requires, sourceId: null, createdAt: "t" };
@@ -156,4 +156,107 @@ test("a second answer leaves the first response unchanged", () => {
   }, new Date("2026-11-11T02:00:00.000Z")), /check already answered/);
   assert.equal(check.response, first);
   assert.deepEqual(check.response, snapshot);
+});
+
+function answered(library, propositionId, { choiceIndex, answerIndex, understanding, note }) {
+  const check = addCheck(library, {
+    propositionId,
+    prompt: "Which?",
+    choices: ["no", "yes"],
+    answerIndex
+  }, new Date("2026-11-11T00:00:00.000Z"));
+  answerCheck(library, check.id, {
+    choiceIndex,
+    understanding,
+    note
+  }, new Date("2026-11-11T01:00:00.000Z"));
+  return check;
+}
+
+test("met and correct with a same-source card grades that card and does not mutate the library", () => {
+  const item = { id: "P", label: "P", statement: "p", requires: [], sourceId: "src", createdAt: "t" };
+  const card = { id: "card-1", sourceId: "src", ease: 2.5, interval: 0, reps: 0, due: null };
+  const library = { propositions: [item], cards: [card] };
+  const check = answered(library, "P", { choiceIndex: 1, answerIndex: 1, understanding: "met", note: "sure" });
+  const before = structuredClone(library);
+  const suggestion = suggestFromCheck(library, check.id);
+
+  assert.equal(suggestion.heldCandidate, "P");
+  assert.deepEqual(suggestion.cardGrade, { cardId: "card-1", grade: 4 });
+  assert.equal(suggestion.repair, "none");
+  assert.deepEqual(library, before);
+  assert.deepEqual(library.cards, before.cards);
+  assert.deepEqual(library.propositions, before.propositions);
+  assert.equal(library.cards[0], card);
+  assert.deepEqual(card, { id: "card-1", sourceId: "src", ease: 2.5, interval: 0, reps: 0, due: null });
+});
+
+test("met and correct with no related card still holds the proposition", () => {
+  const item = proposition("P");
+  const decoy = { id: "other", sourceId: null, ease: 2.5, interval: 0, reps: 0, due: null };
+  const library = { propositions: [item], cards: [decoy] };
+  const check = answered(library, "P", { choiceIndex: 1, answerIndex: 1, understanding: "met" });
+  const suggestion = suggestFromCheck(library, check.id);
+
+  assert.equal(suggestion.heldCandidate, "P");
+  assert.equal(suggestion.cardGrade, null);
+  assert.equal(suggestion.repair, "none");
+});
+
+test("not-met with no related card asks to add a card", () => {
+  const library = { propositions: [proposition("P")], cards: [] };
+  const check = answered(library, "P", { choiceIndex: 0, answerIndex: 1, understanding: "not-met" });
+  const suggestion = suggestFromCheck(library, check.id);
+
+  assert.equal(suggestion.heldCandidate, null);
+  assert.equal(suggestion.cardGrade, null);
+  assert.equal(suggestion.repair, "add-card");
+  assert.deepEqual(library.cards, []);
+});
+
+test("unclear with a related card does not grade or add a card", () => {
+  const item = { id: "P", label: "P", statement: "p", requires: [], sourceId: "src", createdAt: "t" };
+  const card = { id: "card-1", sourceId: "src", ease: 2.5, interval: 0, reps: 0, due: null };
+  const library = { propositions: [item], cards: [card] };
+  const check = answered(library, "P", { choiceIndex: 0, answerIndex: 1, understanding: "unclear" });
+  const suggestion = suggestFromCheck(library, check.id);
+
+  assert.equal(suggestion.heldCandidate, null);
+  assert.equal(suggestion.cardGrade, null);
+  assert.equal(suggestion.repair, "none");
+});
+
+test("partial stays empty even when the answer is correct and a card exists", () => {
+  const item = { id: "P", label: "P", statement: "p", requires: [], sourceId: "src", createdAt: "t" };
+  const card = { id: "card-1", propositionId: "P", sourceId: "src", ease: 2.5, interval: 0, reps: 0, due: null };
+  const library = { propositions: [item], cards: [card] };
+  const check = answered(library, "P", { choiceIndex: 1, answerIndex: 1, understanding: "partial" });
+  const beforeCards = structuredClone(library.cards);
+  const suggestion = suggestFromCheck(library, check.id);
+
+  assert.equal(suggestion.heldCandidate, null);
+  assert.equal(suggestion.cardGrade, null);
+  assert.equal(suggestion.repair, "none");
+  assert.deepEqual(library.cards, beforeCards);
+  assert.equal(library.cards[0], card);
+});
+
+test("a propositionId link is related even when sourceId differs", () => {
+  const item = { id: "P", label: "P", statement: "p", requires: [], sourceId: "src-a", createdAt: "t" };
+  const card = { id: "linked", propositionId: "P", sourceId: "src-b", ease: 2.5, interval: 0, reps: 0, due: null };
+  const library = { propositions: [item], cards: [card] };
+  const check = answered(library, "P", { choiceIndex: 1, answerIndex: 1, understanding: "met" });
+  const suggestion = suggestFromCheck(library, check.id);
+
+  assert.equal(suggestion.heldCandidate, "P");
+  assert.deepEqual(suggestion.cardGrade, { cardId: "linked", grade: 4 });
+  assert.equal(suggestion.repair, "none");
+});
+
+test("a missing check throws and does not create cards", () => {
+  const library = { propositions: [proposition("P")] };
+  const before = structuredClone(library);
+  assert.throws(() => suggestFromCheck(library, "missing"), /check not found/);
+  assert.equal(library.cards, undefined);
+  assert.deepEqual(library, before);
 });

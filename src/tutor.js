@@ -1,4 +1,5 @@
 import { createMiniAssembledLoop } from "@ppeng/agent-loop";
+import { createDefaultMemoryStore } from "@ppeng/agent-loop/mini";
 import { searchSources } from "./retrieve.js";
 
 function textOf(message) {
@@ -41,21 +42,51 @@ export function createGatewayModel({ baseUrl, apiKey, model }) {
   };
 }
 
+function answerIsGrounded(hits, answer) {
+  if (!Array.isArray(hits) || hits.length === 0) return false;
+  const text = String(answer ?? "");
+  return hits.some((hit) => {
+    const id = hit?.source?.id;
+    if (typeof id !== "string" || id.length === 0) return false;
+    return text.includes("[" + id + "]") || text.includes(id);
+  });
+}
+
 export async function askWithSources({ library, question, model }) {
   const hits = searchSources(library.sources, question);
   const evidence = hits
     .map((hit) => `[${hit.source.id}] ${hit.source.title}\n${hit.source.text}`)
     .join("\n\n");
+  const systemPrompt = [
+    "Answer only from the sources below. Cite source ids. If the sources do not contain the answer, say so.",
+    evidence || "(no matching sources)"
+  ].join("\n\n");
+  const agent = {
+    id: "learningharness-tutor",
+    name: "Learning Tutor",
+    role: "assistant",
+    instructions: systemPrompt,
+    systemPrompt
+  };
+  const { store, surface } = createDefaultMemoryStore({ agent });
+  const session = surface.createSession({
+    title: "ask",
+    mode: "chat",
+    agentId: agent.id
+  });
+  surface.appendMessage(session.id, "user", [{ type: "text", text: question }]);
   const loop = createMiniAssembledLoop({
     io: {
       model,
-      agent: {
-        id: "learningharness-tutor",
-        name: "Learning Tutor",
-        systemPrompt: [
-          "Answer only from the sources below. Cite source ids. If the sources do not contain the answer, say so.",
-          evidence || "(no matching sources)"
-        ].join("\n\n")
+      agent,
+      store,
+      promptBuilder: {
+        async buildSystemPrompt() {
+          return systemPrompt;
+        },
+        buildMemoryAppendix() {
+          return "";
+        }
       },
       tools: [
         {
@@ -81,11 +112,11 @@ export async function askWithSources({ library, question, model }) {
       permission: { mode: "bypass" }
     }
   });
-  const result = await loop.run({ input: question });
-  const answer = (result.messages || [])
+  await loop.run(session.id);
+  const answer = (store.foldMessages(session.id) || [])
     .filter((message) => message.role === "assistant")
     .map(textOf)
     .filter(Boolean)
     .at(-1) || "";
-  return { hits, answer };
+  return { hits, answer, grounded: answerIsGrounded(hits, answer) };
 }

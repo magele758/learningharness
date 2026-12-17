@@ -87,3 +87,42 @@ export function answerCheck(library, checkId, { choiceIndex, understanding, note
   };
   return check;
 }
+
+function relatedCard(library, proposition) {
+  if (!proposition) return null;
+  const cards = library.cards || [];
+  return cards.find((card) => {
+    if (card.propositionId && card.propositionId === proposition.id) return true;
+    return Boolean(proposition.sourceId) && card.sourceId === proposition.sourceId;
+  }) || null;
+}
+
+function emptySuggestion() {
+  return { heldCandidate: null, cardGrade: null, repair: "none" };
+}
+
+export function suggestFromCheck(library, checkId) {
+  const check = (library.checks || []).find((item) => item.id === checkId);
+  if (!check) throw new Error("check not found");
+  if (check.response == null) throw new Error("check not answered");
+
+  const proposition = propositionsOf(library).find((item) => item.id === check.propositionId) || null;
+  const related = relatedCard(library, proposition);
+  const { correct, understanding } = check.response;
+
+  if (correct && understanding === "met") {
+    return {
+      heldCandidate: check.propositionId,
+      cardGrade: related ? { cardId: related.id, grade: 4 } : null,
+      repair: "none"
+    };
+  }
+  if (understanding === "not-met" || understanding === "unclear") {
+    return {
+      heldCandidate: null,
+      cardGrade: null,
+      repair: related ? "none" : "add-card"
+    };
+  }
+  return emptySuggestion();
+}
