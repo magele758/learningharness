@@ -6,7 +6,7 @@ import { askWithSources, createGatewayModel } from "./tutor.js";
 import { appendDraftCards, draftCardsFromSource } from "./draft-cards.js";
 import { addProposition } from "./propositions.js";
 import { buildPlan } from "./plan.js";
-import { addCheck, answerCheck } from "./checks.js";
+import { addCheck, answerCheck, suggestFromCheck } from "./checks.js";
 
 function flag(name) {
   const index = process.argv.indexOf(name);
@@ -76,8 +76,15 @@ if (command === "add-source") {
       model: process.env.LEARNINGHARNESS_MODEL || "grok/grok-4.7"
     });
     const result = await askWithSources({ library, question, model });
-    for (const hit of result.hits) console.log(`source\t${hit.source.id}\t${hit.source.title}`);
-    console.log(result.answer);
+    const lines = [];
+    for (const hit of result.hits) lines.push(`source\t${hit.source.id}\t${hit.source.title}`);
+    lines.push(result.answer);
+    if (result.grounded === false) {
+      for (const line of lines) console.error(line);
+      process.exitCode = 2;
+    } else {
+      for (const line of lines) console.log(line);
+    }
   }
 } else if (command === "draft-cards") {
   const library = await loadLibrary(home);
@@ -151,7 +158,19 @@ if (command === "add-source") {
     const state = check.response ? check.response.understanding : "open";
     console.log(`${check.id}\t${check.propositionId}\t${state}`);
   }
+} else if (command === "suggest-check") {
+  const library = await loadLibrary(home);
+  const suggestion = suggestFromCheck(library, process.argv[3]);
+  if (process.argv.includes("--apply") && suggestion.cardGrade) {
+    const card = (library.cards || []).find((item) => item.id === suggestion.cardGrade.cardId);
+    if (card) {
+      const next = reviewCard(card, suggestion.cardGrade.grade, new Date());
+      card.due = next.due;
+      await saveLibrary(library, home);
+    }
+  }
+  console.log(JSON.stringify(suggestion));
 } else {
-  console.log("commands: add-source, add-card, retrieve, due, grade, ask, draft-cards, add-proposition, propositions, plan, plans, add-check, answer-check, checks");
+  console.log("commands: add-source, add-card, retrieve, due, grade, ask, draft-cards, add-proposition, propositions, plan, plans, add-check, answer-check, checks, suggest-check");
   process.exitCode = command ? 1 : 0;
 }
